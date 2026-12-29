@@ -1,0 +1,10 @@
+services:
+  vectordb-lite:
+    build: .
+    ports:
+      - "8004:8004"
+    environment:
+      VECTORDB_DIM: "64"
+      VECTORDB_M: "16"
+      VECTORDB_EF_CONSTRUCTION: "64"
+      VECTORDB_EF_SEARCH: "48"

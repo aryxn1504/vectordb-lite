@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: vectordb-lite
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
