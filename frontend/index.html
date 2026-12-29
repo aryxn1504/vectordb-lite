@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VectorDB-Lite — HNSW Vector Search &amp; SQ8 Benchmark</title>
+  <style>
+    :root {
+      --bg: #000000; --panel: #0a0a0c; --panel2: #121216;
+      --ink: #fafafa; --muted: #a1a1aa; --line: #27272a;
+      --accent: #2ef2c8; --blue: #60a5fa; --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .wrap { width: min(1180px, calc(100% - 40px)); margin: 0 auto; padding: 24px 0 54px; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; border: 1px solid var(--accent); color: var(--accent); font-weight: 700; font-size: 13px; background: #07211c; }
+    h1 { font-size: 20px; margin: 0; letter-spacing: -.03em; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 11px; color: var(--muted); }
+    .pill b { color: var(--accent); }
+    .grid { display: grid; grid-template-columns: 1.25fr .75fr; gap: 18px; align-items: start; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+    .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin: 0 0 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .btn { border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 8px; padding: 9px 14px; font: 600 12.5px/1 inherit; cursor: pointer; }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { background: var(--accent); color: #000; border-color: transparent; }
+    canvas { width: 100%; height: 240px; display: block; border-radius: 10px; border: 1px solid var(--line); background: #060608; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+    .kv { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); font-size: 12.5px; margin-top: 6px; }
+    .kv b { color: var(--accent); }
+    .hint { font-size: 12px; color: var(--muted); }
+    input[type="range"] { accent-color: var(--accent); }
+    select { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo mono">VD</div>
+        <div>
+          <h1>VectorDB-Lite</h1>
+          <div class="sub">From-Scratch HNSW Vector Search Engine · SQ8 int8 Quantization · Recall@K vs QPS</div>
+        </div>
+      </div>
+      <div class="pills mono">
+        <span class="pill">vectors: <b id="pVecs">-</b></span>
+        <span class="pill">dim: <b id="pDim">-</b></span>
+        <span class="pill">layers: <b id="pLayers">-</b></span>
+        <span class="pill">mem: <b id="pMem">-</b></span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h2 class="mono" style="margin:0;">01 / Recall@10 vs Throughput Benchmark</h2>
+            <button class="btn primary" id="btnBench" onclick="runBench()">Run Live Benchmark (1,000 vecs)</button>
+          </div>
+          <canvas id="benchChart" width="640" height="240"></canvas>
+          <div id="benchStatus" class="hint mono" style="margin-top:8px;">Click "Run Live Benchmark" to compare Brute-Force FP32, Brute-Force SQ8, HNSW (ef=20/48/96), and HNSW+SQ8.</div>
+          <table>
+            <thead>
+              <tr><th>Engine</th><th>Recall@10</th><th>QPS</th><th>p50 ms</th><th>Memory</th></tr>
+            </thead>
+            <tbody id="benchRows">
+              <tr><td colspan="5" class="hint">Waiting for benchmark run...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2 class="mono">02 / Live HNSW Query Explorer</h2>
+          <div class="row">
+            <label class="hint mono">Sample Query:</label>
+            <select id="qSelect">
+              <option value="0">Cluster Query #0</option>
+              <option value="1">Cluster Query #1</option>
+              <option value="2">Cluster Query #2</option>
+              <option value="3">Cluster Query #3</option>
+              <option value="4">Cluster Query #4</option>
+            </select>
+          </div>
+          <div class="row">
+            <label class="hint mono">ef_search: <b id="efVal" style="color:var(--accent);">48</b></label>
+            <input type="range" id="efRange" min="8" max="128" step="4" value="48" style="flex:1;" oninput="$('efVal').textContent=this.value">
+            <button class="btn" onclick="runQuery()">Search</button>
+          </div>
+          <div class="kv"><span>Recall@10 vs Exact</span><b class="mono" id="qRecall">-</b></div>
+          <div class="kv"><span>HNSW Latency</span><b class="mono" id="qHnswMs">-</b></div>
+          <div class="kv"><span>Brute-Force Exact</span><b class="mono" id="qExactMs">-</b></div>
+          <div id="qHits" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card">
+          <h2 class="mono">03 / Graph Layer Distribution</h2>
+          <div id="layerDist" class="hint">Loading stats...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    async function loadStats() {
+      const r = await fetch('/api/stats');
+      const s = await r.json();
+      $('pVecs').textContent = s.vectors;
+      $('pDim').textContent = s.dim;
+      $('pLayers').textContent = Object.keys(s.layer_node_counts).length;
+      $('pMem').textContent = `${(s.memory.active_total_bytes / 1024).toFixed(1)} KB`;
+      $('layerDist').innerHTML = Object.entries(s.layer_node_counts)
+        .map(([lvl, cnt]) => `<div class="kv"><span>Layer ${lvl}</span><b class="mono">${cnt} nodes</b></div>`).join('');
+    }
+
+    async function runQuery() {
+      const ef = Number($('efRange').value);
+      const qIdx = Number($('qSelect').value);
+      const r = await fetch('/api/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sample_query_idx: qIdx, k: 10, ef_search: ef, compare_exact: true })
+      });
+      const d = await r.json();
+      $('qRecall').textContent = `${(d.recall_at_k * 100).toFixed(1)}%`;
+      $('qHnswMs').textContent = `${d.hnsw_latency_ms} ms`;
+      $('qExactMs').textContent = `${d.exact_latency_ms} ms`;
+      $('qHits').innerHTML = d.results.slice(0, 5)
+        .map((h, i) => `<div class="kv"><span class="mono">#${i + 1} ${h.id}</span><b class="mono">sim ${h.score.toFixed(4)}</b></div>`)
+        .join('');
+    }
+
+    function drawChart(results) {
+      const c = $('benchChart');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#060608';
+      ctx.fillRect(0, 0, w, h);
+
+      const pad = { l: 54, r: 24, t: 22, b: 36 };
+      const cw = w - pad.l - pad.r;
+      const ch = h - pad.t - pad.b;
+
+      // Grid
+      ctx.strokeStyle = '#1f1f26';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ch * i) / 4;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      }
+
+      const maxQps = Math.max(...results.map((r) => r.qps), 100) * 1.1;
+      const barW = Math.min(54, (cw / results.length) * 0.56);
+
+      results.forEach((r, idx) => {
+        const x = pad.l + (cw / results.length) * (idx + 0.5);
+        const recH = Math.max(4, r.recall_at_k * ch);
+        const qpsH = Math.max(4, (r.qps / maxQps) * ch);
+
+        // Recall bar (mint)
+        ctx.fillStyle = '#2ef2c8';
+        ctx.fillRect(x - barW * 0.48, pad.t + ch - recH, barW * 0.44, recH);
+
+        // QPS bar (blue)
+        ctx.fillStyle = '#60a5fa';
+        ctx.fillRect(x + barW * 0.04, pad.t + ch - qpsH, barW * 0.44, qpsH);
+
+        ctx.fillStyle = '#a1a1aa';
+        ctx.font = '10px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        const shortName = r.engine.replace('Brute-Force ', 'BF ').replace('HNSW FP32 ', 'HNSW ');
+        ctx.fillText(shortName, x, h - 14);
+      });
+
+      ctx.fillStyle = '#2ef2c8'; ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'left';
+      ctx.fillText('■ Recall@10 (0-100%)', pad.l, 15);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillText('■ QPS (scaled)', pad.l + 170, 15);
+    }
+
+    async function runBench() {
+      const btn = $('btnBench');
+      btn.disabled = true;
+      $('benchStatus').textContent = 'Running benchmark across 6 engine configurations...';
+      try {
+        const r = await fetch('/api/benchmark', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ n_vectors: 1000, dim: 64, n_queries: 40, k: 10 })
+        });
+        const d = await r.json();
+        drawChart(d.results);
+        $('benchRows').innerHTML = d.results.map((row) => `
+          <tr>
+            <td class="mono">${row.engine}</td>
+            <td class="mono" style="color:var(--accent);">${(row.recall_at_k * 100).toFixed(1)}%</td>
+            <td class="mono" style="color:var(--blue);">${row.qps}</td>
+            <td class="mono">${row.p50_ms} ms</td>
+            <td class="mono">${row.memory_kb} KB</td>
+          </tr>
+        `).join('');
+        $('benchStatus').textContent = `Measured on ${d.n_vectors} vectors (${d.dim}-dim, ${d.n_queries} queries, k=${d.k}).`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    loadStats();
+    runQuery();
+    runBench();
+  </script>
+</body>
+</html>
