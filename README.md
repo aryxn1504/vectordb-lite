@@ -1,5 +1,7 @@
 # VectorDB-Lite — From-Scratch HNSW Vector Search Engine
 
+![VectorDB-Lite Demo](assets/demo.gif)
+
 A **Python + NumPy + FastAPI** approximate nearest-neighbor (ANN) vector search engine built from scratch — implementing **Hierarchical Navigable Small World (HNSW)** graphs with diversity-aware neighbor pruning, **symmetric `int8` scalar quantization (SQ8)** for 4x vector compression, disk persistence, and a live **Recall@K vs QPS vs Memory** benchmark dashboard.
 
 ## Architecture
